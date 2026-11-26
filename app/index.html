@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth — Household Budget</title>
+<meta name="description" content="Hearth is a small offline household budget book: plan the month, track every dollar, watch the bills, and save toward goals.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <div class="brand">
+      <a class="brand-name" href="#/">Hearth</a>
+      <span class="brand-tag">a household budget book · offline, on this device</span>
+    </div>
+    <nav class="site-nav" aria-label="Sections">
+      <a class="nav-link" data-page="dashboard" href="#/">Dashboard</a>
+      <a class="nav-link" data-page="transactions" href="#/transactions">Transactions</a>
+      <a class="nav-link" data-page="budgets" href="#/budgets">Budgets</a>
+      <a class="nav-link" data-page="goals" href="#/goals">Goals</a>
+      <a class="nav-link" data-page="bills" href="#/bills">Bills</a>
+      <a class="nav-link" data-page="reports" href="#/reports">Reports</a>
+      <a class="nav-link" data-page="settings" href="#/settings">Settings</a>
+    </nav>
+  </div>
+</header>
+<main id="app" aria-live="polite"></main>
+<footer class="site-footer">
+  <p>Hearth — an original entry for the make.fun household budget bounty. Demo data for the Rivera household, November 2026. Everything is stored in your browser; nothing leaves this device.</p>
+</footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>
