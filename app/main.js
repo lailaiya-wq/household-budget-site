@@ -2,6 +2,7 @@
 // hash route, draw its charts, and make every control do what it says.
 
 import { loadState, saveState, resetState, round2, newId, todayISO, spentByCategory, money } from './store.js';
+import { whatIf } from './plan.js';
 import { drawDonut, drawBars } from './charts.js';
 import { renderDashboard, renderTransactions, renderBudgets, renderGoals, renderBills, renderReports, renderSettings } from './views.js';
 
@@ -177,6 +178,20 @@ app.addEventListener('submit', (event) => {
 
 // ---- delegated filter inputs ----
 app.addEventListener('input', (event) => {
+  // What-if calculator: update the three result figures as the user types,
+  // without re-rendering the page (so the input keeps focus).
+  if (event.target.id === 'whatif-category' || event.target.id === 'whatif-cut') {
+    const cat = document.getElementById('whatif-category');
+    const cut = document.getElementById('whatif-cut');
+    const r = whatIf(state, cat.value, parseFloat(cut.value));
+    const spend = document.getElementById('whatif-spend');
+    const rate = document.getElementById('whatif-rate');
+    const year = document.getElementById('whatif-year');
+    if (spend) spend.textContent = money(r.newSpent);
+    if (rate) rate.textContent = r.newRate + '%';
+    if (year) year.textContent = money(r.yearly);
+    return;
+  }
   if (event.target.id === 'filter-query') {
     txFilter.query = event.target.value;
     const pos = event.target.selectionStart;
@@ -213,6 +228,16 @@ app.addEventListener('change', (event) => {
   if (event.target.id === 'filter-category') {
     txFilter.category = event.target.value;
     render();
+  }
+  if (event.target.id === 'whatif-category') {
+    const cut = document.getElementById('whatif-cut');
+    const r = whatIf(state, event.target.value, parseFloat(cut.value));
+    const spend = document.getElementById('whatif-spend');
+    const rate = document.getElementById('whatif-rate');
+    const year = document.getElementById('whatif-year');
+    if (spend) spend.textContent = money(r.newSpent);
+    if (rate) rate.textContent = r.newRate + '%';
+    if (year) year.textContent = money(r.yearly);
   }
 });
 

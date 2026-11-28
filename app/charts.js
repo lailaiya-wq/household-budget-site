@@ -1,5 +1,5 @@
 // Hearth — hand-rolled canvas charts, no library.
-// One job: draw the spending donut and the six-month bars, with a text
+// One job: draw the spending donut and the twelve-month bars, with a text
 // fallback drawn on the canvas whenever there is nothing to show.
 
 function setupCanvas(canvas, heightCss) {
@@ -33,7 +33,7 @@ export function drawDonut(canvas, slices) {
     drawFallback(canvas, 'No spending yet — add a transaction to see the donut.');
     return;
   }
-  const { ctx, width, height } = setupCanvas(canvas, 260);
+  const { ctx, width, height } = setupCanvas(canvas, 230);
   ctx.clearRect(0, 0, width, height);
   const cx = width / 2;
   const cy = height / 2;
@@ -73,7 +73,7 @@ export function drawBars(canvas, months) {
     drawFallback(canvas, 'No history yet.');
     return;
   }
-  const { ctx, width, height } = setupCanvas(canvas, 240);
+  const { ctx, width, height } = setupCanvas(canvas, 210);
   ctx.clearRect(0, 0, width, height);
   const padL = 8;
   const padR = 8;
@@ -96,7 +96,7 @@ export function drawBars(canvas, months) {
     ctx.fillStyle = '#c96f3f';
     ctx.fillRect(x0 + 2, padT + plotH - spentH, barW, spentH);
     ctx.fillStyle = '#6b6257';
-    ctx.fillText(m.month.replace(' 2026', ''), x0, padT + plotH + 8);
+    ctx.fillText(m.month.replace(/ \d{4}$/, ''), x0, padT + plotH + 8);
   });
   ctx.strokeStyle = '#d8cfbe';
   ctx.beginPath();

@@ -8,12 +8,12 @@ Hearth is a small, offline household budget book for the Rivera household. Plan 
 
 ## What it does
 
-- **Dashboard** — left-to-spend for the month, daily pace, income / spent / saved, a spending donut, a six-month income-vs-spent chart, budgets to watch, upcoming bills, recent transactions, and savings goals.
+- **Dashboard** — left-to-spend for the month, daily pace, income / spent / saved, a spending donut, a twelve-month income-vs-spent chart, budgets to watch, upcoming bills, recent transactions, and savings goals.
 - **Transactions** — add income or expenses, filter by category, search notes, delete entries; totals update everywhere.
 - **Budgets** — a monthly plan per category with progress bars, over-budget warnings, and editable budgets.
 - **Goals** — four savings goals with progress, add-funds, and a new-goal form.
 - **Bills** — eleven recurring bills in due-date order, with mark-paid toggles and an add-bill form.
-- **Reports** — six-month chart, spending by category with shares, and plain-language insights.
+- **Reports** — twelve-month chart, spending by category with shares, a 50/30/20 check that splits the month's real spending into needs / wants / saved against the rule, a what-if calculator (cut a category by $X a month and see the new spend, savings rate, and yearly saving, live as you type), and plain-language insights.
 - **Settings** — household facts, export data as JSON, import it back, and reset to the demo month.
 
 All data persists in `localStorage`. The demo month is November 2026: $10,450 income, $3,769.31 spent, $6,680.69 saved across 39 transactions in 12 categories.

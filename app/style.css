@@ -191,6 +191,12 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 1px
 .report-table .num { text-align: right; }
 .report-table tfoot td { font-weight: 700; border-bottom: none; }
 .insights li { margin-bottom: 8px; }
+
+.whatif-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 4px; }
+.whatif-form label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.whatif-form select, .whatif-form input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+.whatif-results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+.whatif-results .stat { margin: 0; }
 .member-list li { padding: 4px 0; }
 
 /* toast */
@@ -214,8 +220,10 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 1px
   .form-grid { grid-template-columns: 1fr 1fr; }
   .filter-row { grid-template-columns: 1fr; }
   .legend { columns: 1; }
-  .site-nav { overflow-x: auto; flex-wrap: nowrap; }
-  .nav-link { white-space: nowrap; }
+  /* Phone nav wraps to two rows instead of scrolling sideways and cutting
+     a link off mid-word (the old overflow-x scroller hid "Goals"). */
+  .site-nav { overflow-x: visible; flex-wrap: wrap; }
+  .nav-link { white-space: normal; }
   #app { padding: 18px 14px 48px; }
 }
 @media (max-width: 420px) {

@@ -96,9 +96,15 @@ export const SEED = {
     { id: 'g04', name: "Milo's education", saved: 800, target: 2500, note: 'Piano, books and the summer coding camp.' },
   ],
 
-  // Six-month history. November matches the transactions above exactly:
-  // income $10,450.00, spent $3,769.31.
+  // Twelve-month history. November matches the transactions above exactly:
+  // income $10,450.00, spent $3,769.31. November is the lightest month.
   history: [
+    { month: 'Dec 2025', income: 10150, spent: 4310.0 },
+    { month: 'Jan 2026', income: 10150, spent: 3980.0 },
+    { month: 'Feb 2026', income: 10150, spent: 3790.0 },
+    { month: 'Mar 2026', income: 10300, spent: 4120.0 },
+    { month: 'Apr 2026', income: 10300, spent: 3890.0 },
+    { month: 'May 2026', income: 10200, spent: 4050.0 },
     { month: 'Jun 2026', income: 10150, spent: 4020.0 },
     { month: 'Jul 2026', income: 10300, spent: 3885.0 },
     { month: 'Aug 2026', income: 10200, spent: 4190.0 },

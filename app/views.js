@@ -3,6 +3,7 @@
 // network or the DOM beyond building markup.
 
 import { money, moneyShort, prettyDate, round2, monthTotals, spentByCategory, totalBudget, unpaidBills, unpaidBillsTotal, escapeHtml } from './store.js';
+import { plan503020, whatIf, lightestMonths } from './plan.js';
 
 const DEMO_DAY = 28; // demo month is "on" 28 November 2026
 
@@ -44,6 +45,10 @@ export function renderDashboard(state) {
   const dailyPace = round2(totals.spent / DEMO_DAY);
   const projected = round2(dailyPace * 30);
   const savingsRate = totals.income > 0 ? Math.round((totals.saved / totals.income) * 100) : 0;
+  const lightest = lightestMonths(state.history);
+  const lightestLine = lightest[0].month === 'Nov 2026'
+    ? 'November is the lightest spending month of the last twelve — ' + money(lightest[1].spent - totals.spent) + ' less than ' + lightest[1].month.replace(' 2026', '') + '.'
+    : lightest[0].month.replace(' 2026', '') + ' was the lightest month of the last twelve at ' + money(lightest[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - lightest[0].spent) + ' above it.';
 
   const slices = state.categories
     .map((c) => ({ label: c.label, value: byCat[c.id], color: c.color }))
@@ -108,9 +113,9 @@ export function renderDashboard(state) {
     '<section class="grid-2">' +
     '<div class="card"><h2>Where the money went</h2><canvas id="donut" class="chart" aria-label="Donut chart of spending by category"></canvas>' +
     '<ul class="legend">' + legend + '</ul></div>' +
-    '<div class="card"><h2>Six months: income vs spent</h2><canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last six months"></canvas>' +
+    '<div class="card"><h2>Twelve months: income vs spent</h2><canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last twelve months"></canvas>' +
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p>' +
-    '<p class="muted">November is the lightest spending month so far — ' + money(state.history[4].spent - totals.spent) + ' less than October.</p></div>' +
+    '<p class="muted">' + lightestLine + '</p></div>' +
     '</section>' +
 
     '<section class="grid-2">' +
@@ -254,24 +259,60 @@ export function renderReports(state) {
 
   const top = state.categories.reduce((best, c) => (byCat[c.id] > byCat[best.id] ? c : best), state.categories[0]);
   const over = state.categories.filter((c) => byCat[c.id] > c.budget);
-  const lightest = state.history.reduce((a, h) => (h.spent < a.spent ? h : a), state.history[0]);
+  const light = lightestMonths(state.history);
   const savingsRate = totals.income > 0 ? Math.round((totals.saved / totals.income) * 100) : 0;
+  const lightestLine = light[0].month === 'Nov 2026'
+    ? '<b>November</b> is the lightest month of the last twelve at ' + money(light[0].spent) + ' spent — ' + money(light[1].spent - light[0].spent) + ' less than ' + light[1].month + '.'
+    : '<b>' + light[0].month + '</b> was the lightest month of the last twelve at ' + money(light[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - light[0].spent) + ' above it.';
 
   const insights = [
     '<b>' + escapeHtml(top.label) + '</b> is the biggest spend at ' + money(byCat[top.id]) + ' — ' + Math.round((byCat[top.id] / totals.spent) * 100) + '% of everything spent.',
     over.length
       ? '<b>' + over.map((c) => escapeHtml(c.label)).join(', ') + '</b> went over budget. Together they are ' + money(over.reduce((a, c) => a + byCat[c.id] - c.budget, 0)) + ' over plan.'
       : 'No category went over budget this month.',
-    'You kept <b>' + savingsRate + '%</b> of November’s income — ' + money(totals.saved) + ' saved. A 20% savings rate is a good household rule of thumb; you are well above it.',
-    '<b>' + lightest.month + '</b> was the lightest month of the last six at ' + money(lightest.spent) + ' spent. November’s ' + money(totals.spent) + ' beats it by ' + money(lightest.spent - totals.spent) + '.',
+    'You kept <b>' + savingsRate + '%</b> of November’s income — ' + money(totals.saved) + ' saved. The 50/30/20 check above shows how that splits.',
+    lightestLine,
     'Groceries run about ' + money(byCat.groceries / 4) + ' a week. A single weekly shop instead of top-ups usually trims 5–10% off the food bill.',
   ].map((s) => '<li>' + s + '</li>').join('');
 
+  // ---- 50/30/20 check + what-if calculator ----
+  const plan = plan503020(state);
+  const planRows = [
+    { label: 'Needs', rule: 50, amount: plan.needs, pct: plan.needsPct, note: 'Housing, groceries, transport, utilities, health' },
+    { label: 'Wants', rule: 30, amount: plan.wants, pct: plan.wantsPct, note: 'Dining out, fun, shopping, subscriptions, learning, grooming, pets' },
+    { label: 'Saved', rule: 20, amount: plan.saved, pct: plan.savedPct, note: 'Moved to goals and buffer' },
+  ].map((r) => '<tr><td><b>' + r.label + '</b><br><span class="muted">' + r.note + '</span></td><td class="num">' + r.rule + '%</td><td class="num">' + money(r.amount) + '</td><td class="num">' + r.pct + '%</td></tr>').join('');
+  const planVerdict = (plan.needsPct <= 50 && plan.wantsPct <= 30 && plan.savedPct >= 20)
+    ? 'This household already beats the rule: needs take ' + plan.needsPct + '% of income against the rule’s 50%, wants ' + plan.wantsPct + '% against 30%, and ' + plan.savedPct + '% is saved against the rule’s 20%.'
+    : 'Against the rule, needs should take about 50% of income, wants about 30%, and savings about 20%. Your split this month is ' + plan.needsPct + '% / ' + plan.wantsPct + '% / ' + plan.savedPct + '%.';
+
+  const whatIfDefault = whatIf(state, 'dining', 100);
+  const whatIfOptions = state.categories
+    .filter((c) => byCat[c.id] > 0)
+    .sort((a, b) => byCat[b.id] - byCat[a.id])
+    .map((c) => '<option value="' + c.id + '"' + (c.id === 'dining' ? ' selected' : '') + '>' + escapeHtml(c.label) + ' — ' + money(byCat[c.id]) + '</option>')
+    .join('');
+
   return (
-    '<h1>Reports</h1><p class="page-intro">Six months at a glance, and where November’s money actually went.</p>' +
-    '<section class="card"><h2>Income vs spent — last six months</h2>' +
-    '<canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last six months"></canvas>' +
+    '<h1>Reports</h1><p class="page-intro">Twelve months at a glance, and where November’s money actually went.</p>' +
+    '<section class="card"><h2>Income vs spent — last twelve months</h2>' +
+    '<canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last twelve months"></canvas>' +
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p></section>' +
+    '<section class="card"><h2>The 50/30/20 check</h2>' +
+    '<p class="muted">The classic rule: half of after-tax income for needs, 30% for wants, 20% saved. Here is how November actually split.</p>' +
+    '<table class="report-table"><thead><tr><th></th><th class="num">Rule</th><th class="num">Actual</th><th class="num">Share</th></tr></thead><tbody>' + planRows + '</tbody></table>' +
+    '<p>' + planVerdict + '</p></section>' +
+    '<section class="card"><h2>What if I spend less?</h2>' +
+    '<p class="muted">Pick a category and a monthly cut. The figures update as you type — nothing is saved, it is just a plan.</p>' +
+    '<form class="whatif-form" onsubmit="return false">' +
+    '<label>Cut from <select id="whatif-category">' + whatIfOptions + '</select></label>' +
+    '<label>Cut by, a month ($) <input id="whatif-cut" type="number" min="0" step="1" value="100"></label>' +
+    '</form>' +
+    '<div class="whatif-results">' +
+    '<div class="stat"><span>Projected spend</span><strong id="whatif-spend">' + money(whatIfDefault.newSpent) + '</strong><span>a month</span></div>' +
+    '<div class="stat"><span>Savings rate</span><strong id="whatif-rate">' + whatIfDefault.newRate + '%</strong><span>of income kept</span></div>' +
+    '<div class="stat"><span>Worth over a year</span><strong id="whatif-year">' + money(whatIfDefault.yearly) + '</strong><span>saved in 12 months</span></div>' +
+    '</div></section>' +
     '<section class="card"><h2>Spending by category — November</h2>' +
     '<table class="report-table"><thead><tr><th>Category</th><th class="num">Spent</th><th class="num">Budget</th><th class="num">Share</th></tr></thead><tbody>' + rows + '</tbody>' +
     '<tfoot><tr><td>Total</td><td class="num">' + money(totals.spent) + '</td><td class="num">' + money(totalBudget(state)) + '</td><td class="num">100%</td></tr></tfoot></table></section>' +
