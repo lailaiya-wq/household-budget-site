@@ -1,10 +1,115 @@
-// Hearth — router and event wiring. One job: show the right page for the
-// hash route, draw its charts, and make every control do what it says.
-
-import { loadState, saveState, resetState, round2, newId, todayISO, spentByCategory, money } from './store.js';
-import { whatIf } from './plan.js';
-import { drawDonut, drawBars } from './charts.js';
+import { loadState, saveState, resetState, round2, newId, todayISO, spentByCategory, money, whatIf } from './store.js';
 import { renderDashboard, renderTransactions, renderBudgets, renderGoals, renderBills, renderReports, renderSettings } from './views.js';
+
+function setupCanvas(canvas, heightCss) {
+  const dpr = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth || canvas.parentElement.clientWidth || 300;
+  const height = heightCss;
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, width, height };
+}
+
+function drawFallback(canvas, message) {
+  const { ctx, width, height } = setupCanvas(canvas, 180);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#6b6257';
+  ctx.font = '15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(message, width / 2, height / 2);
+}
+function drawDonut(canvas, slices) {
+  const total = slices.reduce((a, s) => a + (Number(s.value) || 0), 0);
+  if (!slices.length || total <= 0) {
+    drawFallback(canvas, 'No spending yet — add a transaction to see the donut.');
+    return;
+  }
+  const { ctx, width, height } = setupCanvas(canvas, 210);
+  ctx.clearRect(0, 0, width, height);
+  const cx = width / 2;
+  const cy = height / 2;
+  const outer = Math.min(width, height) / 2 - 14;
+  const inner = outer * 0.62;
+  let angle = -Math.PI / 2;
+  for (const s of slices) {
+    const sweep = (Number(s.value) / total) * Math.PI * 2;
+    if (sweep <= 0) continue;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, outer, angle, angle + sweep);
+    ctx.closePath();
+    ctx.fillStyle = s.color;
+    ctx.fill();
+    angle += sweep;
+  }
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(cx, cy, inner, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#2e2a24';
+  ctx.font = '700 22px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('$' + total.toLocaleString('en-US', { maximumFractionDigits: 0 }), cx, cy - 10);
+  ctx.fillStyle = '#6b6257';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('spent in November', cx, cy + 14);
+}
+const shortMoney = n => '$' + (n / 1000).toFixed(1) + 'k';
+
+function drawBars(canvas, months) {
+  if (!months.length) {
+    drawFallback(canvas, 'No history yet.');
+    return;
+  }
+  const { ctx, width, height } = setupCanvas(canvas, 190);
+  ctx.clearRect(0, 0, width, height);
+  const padL = 8;
+  const padR = 8;
+  const padT = 14;
+  const padB = 26;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const max = Math.max(...months.map((m) => Math.max(m.income, m.spent)), 1);
+  const slot = plotW / months.length;
+  const barW = Math.min(22, (slot - 14) / 2);
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  months.forEach((m, i) => {
+    const x0 = padL + i * slot + slot / 2;
+    const incomeH = (m.income / max) * plotH;
+    const spentH = (m.spent / max) * plotH;
+    ctx.fillStyle = '#2e5d43';
+    ctx.fillRect(x0 - barW - 2, padT + plotH - incomeH, barW, incomeH);
+    ctx.fillStyle = '#c96f3f';
+    ctx.fillRect(x0 + 2, padT + plotH - spentH, barW, spentH);
+    if (barW >= 10) {
+      ctx.save();
+      ctx.translate(x0 + 2 + barW / 2, padT + plotH - 8);
+      ctx.rotate(-1.5708);
+      ctx.fillStyle = '#fff';
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(shortMoney(m.spent), 0, 0);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#6b6257';
+    ctx.fillText(m.month.replace(/ \d{4}$/, ''), x0, padT + plotH + 8);
+  });
+  ctx.strokeStyle = '#d8cfbe';
+  ctx.beginPath();
+  ctx.moveTo(padL, padT + plotH);
+  ctx.lineTo(width - padR, padT + plotH);
+  ctx.stroke();
+}
 
 let state = loadState();
 let txFilter = { category: 'all', query: '' };
@@ -57,8 +162,6 @@ function formValues(form) {
   for (const [k, v] of data.entries()) out[k] = String(v).trim();
   return out;
 }
-
-// ---- delegated clicks ----
 app.addEventListener('click', (event) => {
   const btn = event.target.closest('[data-action]');
   if (!btn) return;
@@ -102,8 +205,6 @@ app.addEventListener('click', (event) => {
     }
   }
 });
-
-// ---- delegated form submits ----
 app.addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target;
@@ -175,21 +276,18 @@ app.addEventListener('submit', (event) => {
     flash('Bill added: ' + v.name);
   }
 });
+function syncWhatIf() {
+  const cat = document.getElementById('whatif-category');
+  const cut = document.getElementById('whatif-cut');
+  const r = whatIf(state, cat.value, parseFloat(cut.value));
+  document.getElementById('whatif-spend').textContent = money(r.newSpent);
+  document.getElementById('whatif-rate').textContent = r.newRate + '%';
+  document.getElementById('whatif-year').textContent = money(r.yearly);
+}
 
-// ---- delegated filter inputs ----
 app.addEventListener('input', (event) => {
-  // What-if calculator: update the three result figures as the user types,
-  // without re-rendering the page (so the input keeps focus).
   if (event.target.id === 'whatif-category' || event.target.id === 'whatif-cut') {
-    const cat = document.getElementById('whatif-category');
-    const cut = document.getElementById('whatif-cut');
-    const r = whatIf(state, cat.value, parseFloat(cut.value));
-    const spend = document.getElementById('whatif-spend');
-    const rate = document.getElementById('whatif-rate');
-    const year = document.getElementById('whatif-year');
-    if (spend) spend.textContent = money(r.newSpent);
-    if (rate) rate.textContent = r.newRate + '%';
-    if (year) year.textContent = money(r.yearly);
+    syncWhatIf();
     return;
   }
   if (event.target.id === 'filter-query') {
@@ -229,19 +327,8 @@ app.addEventListener('change', (event) => {
     txFilter.category = event.target.value;
     render();
   }
-  if (event.target.id === 'whatif-category') {
-    const cut = document.getElementById('whatif-cut');
-    const r = whatIf(state, event.target.value, parseFloat(cut.value));
-    const spend = document.getElementById('whatif-spend');
-    const rate = document.getElementById('whatif-rate');
-    const year = document.getElementById('whatif-year');
-    if (spend) spend.textContent = money(r.newSpent);
-    if (rate) rate.textContent = r.newRate + '%';
-    if (year) year.textContent = money(r.yearly);
-  }
+  if (event.target.id === 'whatif-category') syncWhatIf();
 });
-
-// ---- toast ----
 let toastTimer = null;
 function flash(message) {
   let toast = document.getElementById('toast');

@@ -1,11 +1,6 @@
-// Hearth — one render function per page. Each returns an HTML string for
-// #app; main.js inserts it and draws the charts. Nothing here touches the
-// network or the DOM beyond building markup.
+import { money, prettyDate, round2, monthTotals, spentByCategory, totalBudget, unpaidBills, unpaidBillsTotal, escapeHtml, plan503020, whatIf, lightestMonths } from './store.js';
 
-import { money, moneyShort, prettyDate, round2, monthTotals, spentByCategory, totalBudget, unpaidBills, unpaidBillsTotal, escapeHtml } from './store.js';
-import { plan503020, whatIf, lightestMonths } from './plan.js';
-
-const DEMO_DAY = 28; // demo month is "on" 28 November 2026
+const DEMO_DAY = 28;
 
 function categoryLabel(state, id) {
   const c = state.categories.find((x) => x.id === id);
@@ -35,8 +30,6 @@ function progressBar(pct, over) {
   const capped = Math.min(100, Math.max(0, pct));
   return '<div class="bar"><span class="bar-fill' + (over ? ' over' : '') + '" style="width:' + capped + '%"></span></div>';
 }
-
-// ---------------- Dashboard ----------------
 export function renderDashboard(state) {
   const totals = monthTotals(state);
   const byCat = spentByCategory(state);
@@ -48,7 +41,7 @@ export function renderDashboard(state) {
   const lightest = lightestMonths(state.history);
   const lightestLine = lightest[0].month === 'Nov 2026'
     ? 'November is the lightest spending month of the last twelve — ' + money(lightest[1].spent - totals.spent) + ' less than ' + lightest[1].month.replace(' 2026', '') + '.'
-    : lightest[0].month.replace(' 2026', '') + ' was the lightest month of the last twelve at ' + money(lightest[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - lightest[0].spent) + ' above it.';
+    : lightest[0].month.replace(' 2026', '') + ' was the lightest of the last twelve at ' + money(lightest[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - lightest[0].spent) + ' above it.';
 
   const slices = state.categories
     .map((c) => ({ label: c.label, value: byCat[c.id], color: c.color }))
@@ -97,9 +90,9 @@ export function renderDashboard(state) {
   return (
     '<section class="hero"><div><p class="eyebrow">' + escapeHtml(state.household.month) + ' · ' + escapeHtml(state.household.name) + '</p>' +
     '<h1>Left to spend: <span class="hero-amount">' + money(left) + '</span></h1>' +
-    '<p class="hero-sub">You have spent ' + money(totals.spent) + ' of your ' + money(budgetTotal) + ' November budget. ' +
-    'At today’s pace of ' + money(dailyPace) + ' a day you would finish the month near ' + money(projected) + ' — ' +
-    (projected <= budgetTotal ? 'inside the plan.' : 'a little over the plan.') + '</p></div>' +
+    '<p class="hero-sub">Spent ' + money(totals.spent) + ' of ' + money(budgetTotal) + ' budget. At ' +
+    money(dailyPace) + '/day, November ends near ' + money(projected) + ' — ' +
+    (projected <= budgetTotal ? 'within plan.' : 'over plan.') + '</p></div>' +
     '<div class="hero-side"><span class="hero-label">Savings rate</span><span class="hero-big">' + savingsRate + '%</span>' +
     '<span class="hero-label">of income kept this month</span></div></section>' +
 
@@ -111,9 +104,9 @@ export function renderDashboard(state) {
     '</section>' +
 
     '<section class="grid-2">' +
-    '<div class="card"><h2>Where the money went</h2><canvas id="donut" class="chart" aria-label="Donut chart of spending by category"></canvas>' +
+    '<div class="card"><h2>Where the money went</h2><canvas id="donut" class="chart" aria-label="Spending by category"></canvas>' +
     '<ul class="legend">' + legend + '</ul></div>' +
-    '<div class="card"><h2>Twelve months: income vs spent</h2><canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last twelve months"></canvas>' +
+    '<div class="card"><h2>Twelve months: income vs spent</h2><canvas id="bars" class="chart" aria-label="Income vs spent, last twelve months"></canvas>' +
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p>' +
     '<p class="muted">' + lightestLine + '</p></div>' +
     '</section>' +
@@ -133,8 +126,6 @@ export function renderDashboard(state) {
     '</section>'
   );
 }
-
-// ---------------- Transactions ----------------
 export function renderTransactions(state, filter) {
   const f = filter || { category: 'all', query: '' };
   const options = ['<option value="all">All categories</option>']
@@ -153,7 +144,7 @@ export function renderTransactions(state, filter) {
   const exp = round2(shown.filter((t) => t.kind === 'expense').reduce((a, t) => a + t.amount, 0));
 
   return (
-    '<h1>Transactions</h1><p class="page-intro">Every dollar in and out for November. Add a new one below — it saves on this device and updates every page at once.</p>' +
+    '<h1>Transactions</h1><p class="page-intro">November’s income and spending. Add transactions below; they save on this device and update every page.</p>' +
     '<section class="card"><h2>Add a transaction</h2>' +
     '<form id="add-tx-form" class="form-grid">' +
     '<label>Date<input type="date" name="date" value="2026-11-28" required></label>' +
@@ -169,8 +160,6 @@ export function renderTransactions(state, filter) {
     '<ul class="tx-list">' + rows + '</ul></section>'
   );
 }
-
-// ---------------- Budgets ----------------
 export function renderBudgets(state) {
   const byCat = spentByCategory(state);
   const total = totalBudget(state);
@@ -192,12 +181,10 @@ export function renderBudgets(state) {
     .join('');
 
   return (
-    '<h1>Budgets</h1><p class="page-intro">A plan for every category. November’s total plan is ' + money(total) + ' against ' + money(spentTotal) + ' spent so far — change any budget and the dashboard updates with it.</p>' +
+    '<h1>Budgets</h1><p class="page-intro">November’s category plan: ' + money(total) + ' budgeted, ' + money(spentTotal) + ' spent. Edit any budget to update the dashboard.</p>' +
     '<section class="budget-grid">' + cards + '</section>'
   );
 }
-
-// ---------------- Goals ----------------
 export function renderGoals(state) {
   const cards = state.goals
     .map((g) => {
@@ -213,7 +200,7 @@ export function renderGoals(state) {
     .join('');
 
   return (
-    '<h1>Savings goals</h1><p class="page-intro">Money with a job. Add this month’s savings to a goal, or start a new one — the total saved across goals is ' + money(state.goals.reduce((a, g) => a + g.saved, 0)) + '.</p>' +
+    '<h1>Savings goals</h1><p class="page-intro">Add this month’s savings to a goal or start one. Total saved across goals: ' + money(state.goals.reduce((a, g) => a + g.saved, 0)) + '.</p>' +
     '<section class="budget-grid">' + cards + '</section>' +
     '<section class="card"><h2>Start a new goal</h2>' +
     '<form id="add-goal-form" class="form-grid">' +
@@ -224,8 +211,6 @@ export function renderGoals(state) {
     '<button class="btn primary" type="submit">Create goal</button></form></section>'
   );
 }
-
-// ---------------- Bills ----------------
 export function renderBills(state) {
   const sorted = [...state.bills].sort((a, b) => a.dueDay - b.dueDay);
   const rows = sorted
@@ -236,7 +221,7 @@ export function renderBills(state) {
   const unpaid = unpaidBillsTotal(state);
 
   return (
-    '<h1>Bills</h1><p class="page-intro">The month’s recurring bills, in due-date order. ' + unpaidBills(state).length + ' still unpaid, ' + money(unpaid) + ' left to pay.</p>' +
+    '<h1>Bills</h1><p class="page-intro">November’s recurring bills, by due date: ' + unpaidBills(state).length + ' unpaid, ' + money(unpaid) + ' left to pay.</p>' +
     '<section class="card"><ul class="bill-list">' + rows + '</ul></section>' +
     '<section class="card"><h2>Add a bill</h2>' +
     '<form id="add-bill-form" class="form-grid">' +
@@ -246,8 +231,6 @@ export function renderBills(state) {
     '<button class="btn primary" type="submit">Add bill</button></form></section>'
   );
 }
-
-// ---------------- Reports ----------------
 export function renderReports(state) {
   const totals = monthTotals(state);
   const byCat = spentByCategory(state);
@@ -263,19 +246,17 @@ export function renderReports(state) {
   const savingsRate = totals.income > 0 ? Math.round((totals.saved / totals.income) * 100) : 0;
   const lightestLine = light[0].month === 'Nov 2026'
     ? '<b>November</b> is the lightest month of the last twelve at ' + money(light[0].spent) + ' spent — ' + money(light[1].spent - light[0].spent) + ' less than ' + light[1].month + '.'
-    : '<b>' + light[0].month + '</b> was the lightest month of the last twelve at ' + money(light[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - light[0].spent) + ' above it.';
+    : '<b>' + light[0].month + '</b> was the lightest of the last twelve at ' + money(light[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - light[0].spent) + ' above it.';
 
   const insights = [
-    '<b>' + escapeHtml(top.label) + '</b> is the biggest spend at ' + money(byCat[top.id]) + ' — ' + Math.round((byCat[top.id] / totals.spent) * 100) + '% of everything spent.',
+    '<b>' + escapeHtml(top.label) + '</b> is the biggest spend at ' + money(byCat[top.id]) + ' — ' + Math.round((byCat[top.id] / totals.spent) * 100) + '% of spending.',
     over.length
-      ? '<b>' + over.map((c) => escapeHtml(c.label)).join(', ') + '</b> went over budget. Together they are ' + money(over.reduce((a, c) => a + byCat[c.id] - c.budget, 0)) + ' over plan.'
-      : 'No category went over budget this month.',
-    'You kept <b>' + savingsRate + '%</b> of November’s income — ' + money(totals.saved) + ' saved. The 50/30/20 check above shows how that splits.',
+      ? '<b>' + over.map((c) => escapeHtml(c.label)).join(', ') + '</b> exceeded their budgets by ' + money(over.reduce((a, c) => a + byCat[c.id] - c.budget, 0)) + ' in total.'
+      : 'Every category stayed within budget.',
+    'You kept <b>' + savingsRate + '%</b> of November’s income — ' + money(totals.saved) + ' saved; see the 50/30/20 split above.',
     lightestLine,
-    'Groceries run about ' + money(byCat.groceries / 4) + ' a week. A single weekly shop instead of top-ups usually trims 5–10% off the food bill.',
+    'Groceries average ' + money(byCat.groceries / 4) + ' a week. One weekly shop instead of top-ups usually trims 5–10% off food bills.',
   ].map((s) => '<li>' + s + '</li>').join('');
-
-  // ---- 50/30/20 check + what-if calculator ----
   const plan = plan503020(state);
   const planRows = [
     { label: 'Needs', rule: 50, amount: plan.needs, pct: plan.needsPct, note: 'Housing, groceries, transport, utilities, health' },
@@ -283,8 +264,8 @@ export function renderReports(state) {
     { label: 'Saved', rule: 20, amount: plan.saved, pct: plan.savedPct, note: 'Moved to goals and buffer' },
   ].map((r) => '<tr><td><b>' + r.label + '</b><br><span class="muted">' + r.note + '</span></td><td class="num">' + r.rule + '%</td><td class="num">' + money(r.amount) + '</td><td class="num">' + r.pct + '%</td></tr>').join('');
   const planVerdict = (plan.needsPct <= 50 && plan.wantsPct <= 30 && plan.savedPct >= 20)
-    ? 'This household already beats the rule: needs take ' + plan.needsPct + '% of income against the rule’s 50%, wants ' + plan.wantsPct + '% against 30%, and ' + plan.savedPct + '% is saved against the rule’s 20%.'
-    : 'Against the rule, needs should take about 50% of income, wants about 30%, and savings about 20%. Your split this month is ' + plan.needsPct + '% / ' + plan.wantsPct + '% / ' + plan.savedPct + '%.';
+    ? 'This household beats the rule: needs ' + plan.needsPct + '% of income vs 50%, wants ' + plan.wantsPct + '% vs 30%, saved ' + plan.savedPct + '% vs 20%.'
+    : 'The rule is 50% needs, 30% wants, 20% saved. Your income split: ' + plan.needsPct + '% / ' + plan.wantsPct + '% / ' + plan.savedPct + '%.';
 
   const whatIfDefault = whatIf(state, 'dining', 100);
   const whatIfOptions = state.categories
@@ -294,16 +275,16 @@ export function renderReports(state) {
     .join('');
 
   return (
-    '<h1>Reports</h1><p class="page-intro">Twelve months at a glance, and where November’s money actually went.</p>' +
+    '<h1>Reports</h1><p class="page-intro">Twelve months of history and November’s spending breakdown.</p>' +
     '<section class="card"><h2>Income vs spent — last twelve months</h2>' +
-    '<canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last twelve months"></canvas>' +
+    '<canvas id="bars" class="chart" aria-label="Income vs spent, last twelve months"></canvas>' +
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p></section>' +
     '<section class="card"><h2>The 50/30/20 check</h2>' +
-    '<p class="muted">The classic rule: half of after-tax income for needs, 30% for wants, 20% saved. Here is how November actually split.</p>' +
+    '<p class="muted">The rule: 50% of after-tax income for needs, 30% for wants, 20% saved. November’s actual split:</p>' +
     '<table class="report-table"><thead><tr><th></th><th class="num">Rule</th><th class="num">Actual</th><th class="num">Share</th></tr></thead><tbody>' + planRows + '</tbody></table>' +
     '<p>' + planVerdict + '</p></section>' +
     '<section class="card"><h2>What if I spend less?</h2>' +
-    '<p class="muted">Pick a category and a monthly cut. The figures update as you type — nothing is saved, it is just a plan.</p>' +
+    '<p class="muted">Pick a category and monthly cut. Results update as you type; this plan isn’t saved.</p>' +
     '<form class="whatif-form" onsubmit="return false">' +
     '<label>Cut from <select id="whatif-category">' + whatIfOptions + '</select></label>' +
     '<label>Cut by, a month ($) <input id="whatif-cut" type="number" min="0" step="1" value="100"></label>' +
@@ -319,14 +300,12 @@ export function renderReports(state) {
     '<section class="card"><h2>What this means</h2><ul class="insights">' + insights + '</ul></section>'
   );
 }
-
-// ---------------- Settings ----------------
 export function renderSettings(state) {
   const members = state.household.members
     .map((m) => '<li><b>' + escapeHtml(m.name) + '</b> — ' + escapeHtml(m.role) + '</li>')
     .join('');
   return (
-    '<h1>Settings</h1><p class="page-intro">Your household, your data. Everything lives in this browser’s local storage — nothing is sent anywhere, and the site works with no network at all.</p>' +
+    '<h1>Settings</h1><p class="page-intro">Your household data stays in this browser’s local storage. Nothing is sent anywhere; Hearth works offline.</p>' +
     '<section class="card"><h2>Household</h2>' +
     '<p><b>' + escapeHtml(state.household.name) + '</b> · tracking ' + escapeHtml(state.household.month) + '</p>' +
     '<ul class="member-list">' + members + '</ul></section>' +
@@ -335,8 +314,8 @@ export function renderSettings(state) {
     '<div class="button-row"><button class="btn primary" data-action="export">Download data (JSON)</button>' +
     '<label class="btn file-btn">Import data (JSON)<input type="file" id="import-file" accept="application/json,.json" hidden></label>' +
     '<button class="btn danger" data-action="reset">Reset to demo data</button></div>' +
-    '<p class="muted" id="settings-note">Export keeps a backup you can import on another device. Reset restores the original November demo month.</p></section>' +
+    '<p class="muted" id="settings-note">Export a backup to import on another device. Reset restores November’s demo data.</p></section>' +
     '<section class="card"><h2>About Hearth</h2>' +
-    '<p>Hearth is a small, offline household budget book: plan the month, write down what you spend, watch the bills, and save toward something. It was built as an original entry for the make.fun household budget bounty — no accounts, no tracking, no network requests.</p></section>'
+    '<p>Hearth is an offline household budget book: plan the month, track spending and bills, save toward goals. No accounts, tracking or network requests.</p></section>'
   );
 }
