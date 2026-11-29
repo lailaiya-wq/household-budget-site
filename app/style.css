@@ -197,7 +197,54 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 1px
 .whatif-form select, .whatif-form input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
 .whatif-results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
 .whatif-results .stat { margin: 0; }
+.whatif-results .stat span { display: block; font-size: 13px; color: var(--muted); }
+.whatif-results .stat strong { display: block; font-family: Georgia, serif; font-size: 22px; margin: 2px 0; }
 .member-list li { padding: 4px 0; }
+
+/* depth: bills, goal planning and reports */
+.urgency-badge, .spend-flag, .week-tag { display: inline-block; width: fit-content; padding: 2px 8px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+.urgency-badge { margin-top: 4px; }
+.urgency-badge.paid { background: var(--green-soft); color: var(--green); }
+.urgency-badge.due-soon, .spend-flag, .week-tag { background: var(--terra-soft); color: #7a5c3e; }
+.urgency-badge.overdue { background: var(--terra-soft); color: #7c3f23; }
+.bill-row.is-overdue { background: var(--terra-soft); border-radius: 8px; padding: 10px; }
+.bill-list .bill-row { justify-content: space-between; }
+.bill-row > span:first-child { min-width: 0; }
+.bill-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.bill-summary-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
+.bill-summary-item span { display: block; color: var(--muted); font-size: 13px; }
+.bill-summary-item strong { display: block; font: 700 26px Georgia, serif; color: var(--green); margin: 4px 0; }
+.bill-summary-item.overdue { background: var(--terra-soft); }
+.bill-summary-item.overdue strong { color: #7a5c3e; }
+.bill-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.filter-chip { border-radius: 20px; }
+.filter-chip.active { background: var(--green); color: #fff; }
+.filter-chip span { margin-left: 4px; }
+.goal-date { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin-top: 14px; }
+.goal-plan { font-size: 13px; margin: 8px 0 0; color: var(--green); }
+.goal-plan.over-text { color: #7a5c3e; }
+.planner-label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; font-weight: 600; }
+.planner-amount { display: flex; align-items: center; gap: 6px; color: var(--green); }
+.planner-amount input { width: 140px; margin: 0; }
+.planner-warning { font-size: 13px; margin-top: 8px; }
+.planner-warning:empty { display: none; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.payoff-table { min-width: 560px; }
+.person-table { min-width: 580px; }
+.unusual-table { min-width: 740px; }
+.report-table th[scope="row"] { font-weight: 600; }
+.report-table tfoot th { border-bottom: none; }
+.source-note { font-size: 13px; margin-top: 10px; }
+.week-list { list-style: none; margin: 0; padding: 0; }
+.week-row { padding: 10px; border-radius: 8px; }
+.week-row > div:first-child { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.week-row.biggest { background: var(--green-soft); }
+.week-row.biggest .bar-fill { background: #7a5c3e; }
+.unusual-flag { background: var(--terra-soft); }
+.purchases-title { margin-top: 20px; }
+.largest-purchases { list-style: none; margin: 0; padding: 0; }
+.largest-purchases li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.largest-purchases li:last-child { border-bottom: none; }
 
 /* toast */
 #toast {
@@ -220,6 +267,12 @@ input:focus, select:focus { outline: 2px solid var(--green); outline-offset: 1px
   .form-grid { grid-template-columns: 1fr 1fr; }
   .filter-row { grid-template-columns: 1fr; }
   .legend { columns: 1; }
+  .bill-summary { gap: 6px; }
+  .bill-summary-item { padding: 12px 8px; }
+  .bill-summary-item strong { font-size: 21px; }
+  .bill-row.big { align-items: flex-start; }
+  .bill-actions { flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+  .goal-card header { gap: 10px; }
   /* Phone nav wraps to two rows instead of scrolling sideways and cutting
      a link off mid-word (the old overflow-x scroller hid "Goals"). */
   .site-nav { overflow-x: visible; flex-wrap: wrap; }

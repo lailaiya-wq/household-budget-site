@@ -3,9 +3,26 @@
 // network or the DOM beyond building markup.
 
 import { money, moneyShort, prettyDate, round2, monthTotals, spentByCategory, totalBudget, unpaidBills, unpaidBillsTotal, escapeHtml } from './store.js';
-import { plan503020, whatIf, lightestMonths } from './plan.js';
+import { plan503020, whatIf, lightestMonths, billUrgency, goalMonthlyNeeded, payoffPlan, personSplit, weeklySpend, unusualSpend } from './plan.js';
 
 const DEMO_DAY = 28; // demo month is "on" 28 November 2026
+const DEMO_DATE = '2026-11-' + DEMO_DAY;
+
+export function planMonthLabel(iso) {
+  if (!iso) return 'Set a monthly amount';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(iso + 'T00:00:00Z'));
+}
+
+function billBadge(bill) {
+  const urgency = billUrgency(bill, DEMO_DAY);
+  const cls = urgency === 'Overdue' ? 'overdue' : urgency === 'Paid' ? 'paid' : 'due-soon';
+  return '<span class="urgency-badge ' + cls + '">' + urgency + '</span>';
+}
+
+function billDueLabel(bill) {
+  return !bill.paid && bill.dueDay === DEMO_DAY ? 'due today · ' + DEMO_DAY + ' Nov' : 'due ' + bill.dueDay + ' Nov';
+}
 
 function categoryLabel(state, id) {
   const c = state.categories.find((x) => x.id === id);
@@ -76,7 +93,8 @@ export function renderDashboard(state) {
     .join('');
 
   const bills = unpaidBills(state)
-    .map((b) => '<li class="bill-row"><span><b>' + escapeHtml(b.name) + '</b><span class="tx-meta">due ' + b.dueDay + ' Nov</span></span><span class="amount expense">' + money(b.amount) + '</span></li>')
+    .sort((a, b) => Number(billUrgency(b, DEMO_DAY) === 'Overdue') - Number(billUrgency(a, DEMO_DAY) === 'Overdue') || a.dueDay - b.dueDay)
+    .map((b) => '<li class="bill-row' + (billUrgency(b, DEMO_DAY) === 'Overdue' ? ' is-overdue' : '') + '"><span><b>' + escapeHtml(b.name) + '</b><span class="tx-meta">' + billDueLabel(b) + '</span>' + billBadge(b) + '</span><span class="amount expense">' + money(b.amount) + '</span></li>')
     .join('') || '<li class="empty-note">All bills are paid for November. Nice work.</li>';
 
   const recent = [...state.transactions]
@@ -198,15 +216,26 @@ export function renderBudgets(state) {
 }
 
 // ---------------- Goals ----------------
-export function renderGoals(state) {
+export function renderGoals(state, monthlyAmount = 500) {
+  const payoffRows = payoffPlan(state, monthlyAmount, DEMO_DATE)
+    .map((p) => '<tr data-payoff-goal="' + escapeHtml(p.goal.id) + '"><th scope="row">' + escapeHtml(p.goal.name) + '</th>' +
+      '<td class="num">' + money(p.remaining) + '</td><td class="num" data-payoff-months>' +
+      (p.monthsToFinish === null ? '—' : p.monthsToFinish.toLocaleString('en-US', { maximumFractionDigits: 2 })) +
+      '</td><td data-payoff-finish>' + planMonthLabel(p.finishDate) + '</td></tr>')
+    .join('') || '<tr><td colspan="4" class="empty-note">Create a goal to start planning.</td></tr>';
   const cards = state.goals
     .map((g) => {
       const pct = g.target > 0 ? Math.round((g.saved / g.target) * 100) : 0;
-      const left = round2(g.target - g.saved);
-      return '<article class="goal-card"><header><h3>' + escapeHtml(g.name) + '</h3><span class="budget-pct">' + pct + '%</span></header>' +
+      const needed = goalMonthlyNeeded(g, DEMO_DATE);
+      const dateNote = needed.datePassed ? 'date passed — set a new date'
+        : needed.monthsLeft === null ? 'Set a target date to see your monthly plan.'
+        : needed.monthsLeft + (needed.monthsLeft === 1 ? ' month' : ' months') + ' left from Nov 2026 · ' + money(needed.monthlyNeeded) + ' a month needed';
+      return '<article class="goal-card" data-goal-card="' + escapeHtml(g.id) + '"><header><h3>' + escapeHtml(g.name) + '</h3><span class="budget-pct">' + pct + '%</span></header>' +
         '<p class="muted">' + escapeHtml(g.note || '') + '</p>' +
-        '<p class="budget-nums">' + money(g.saved) + ' saved of ' + money(g.target) + ' · ' + (left > 0 ? money(left) + ' to go' : 'Goal reached!') + '</p>' +
+        '<p class="budget-nums">' + money(g.saved) + ' saved of ' + money(g.target) + ' · ' + (needed.remaining > 0 ? money(needed.remaining) + ' to go' : 'Goal reached!') + '</p>' +
         progressBar(pct, false) +
+        '<label class="goal-date">Target date<input type="date" data-goal-date="' + escapeHtml(g.id) + '" value="' + escapeHtml(g.targetDate || '') + '"></label>' +
+        '<p class="goal-plan' + (needed.datePassed ? ' over-text' : '') + '">' + dateNote + '</p>' +
         '<form class="goal-form" data-goal="' + g.id + '"><label>Add funds ($)<input type="number" name="amount" min="0.01" step="0.01" placeholder="50.00" required></label>' +
         '<button class="btn" type="submit">Add funds</button></form></article>';
     })
@@ -214,30 +243,49 @@ export function renderGoals(state) {
 
   return (
     '<h1>Savings goals</h1><p class="page-intro">Money with a job. Add this month’s savings to a goal, or start a new one — the total saved across goals is ' + money(state.goals.reduce((a, g) => a + g.saved, 0)) + '.</p>' +
+    '<section class="card goal-planner"><h2>A plan for every goal</h2>' +
+    '<label class="planner-label" for="planner-monthly">I can set aside <span class="planner-amount">$<input id="planner-monthly" type="number" min="0" step="0.01" value="' + escapeHtml(monthlyAmount) + '" aria-describedby="planner-note"></span> a month</label>' +
+    '<p class="muted" id="planner-note">Fund the earliest target first, then the next. Months to finish include the goals ahead of each one. First contribution: Dec 2026; finish dates round up to a full monthly contribution.</p>' +
+    '<div class="table-scroll"><table class="report-table payoff-table"><thead><tr><th scope="col">Goal · target-date order</th><th class="num" scope="col">Remaining</th><th class="num" scope="col">Months to finish</th><th scope="col">Finish</th></tr></thead><tbody>' + payoffRows + '</tbody></table></div>' +
+    '<p class="muted planner-warning" id="planner-warning" role="status">' + (Number(monthlyAmount) > 0 ? '' : 'Enter a monthly amount above $0 to see finish dates.') + '</p></section>' +
     '<section class="budget-grid">' + cards + '</section>' +
     '<section class="card"><h2>Start a new goal</h2>' +
     '<form id="add-goal-form" class="form-grid">' +
     '<label>Goal name<input type="text" name="name" placeholder="e.g. New sofa" required maxlength="60"></label>' +
     '<label>Target ($)<input type="number" name="target" min="1" step="1" placeholder="1000" required></label>' +
     '<label>Already saved ($)<input type="number" name="saved" min="0" step="1" value="0"></label>' +
+    '<label>Target date<input type="date" name="targetDate"></label>' +
     '<label>Note<input type="text" name="note" placeholder="Why this matters" maxlength="120"></label>' +
     '<button class="btn primary" type="submit">Create goal</button></form></section>'
   );
 }
 
 // ---------------- Bills ----------------
-export function renderBills(state) {
-  const sorted = [...state.bills].sort((a, b) => a.dueDay - b.dueDay);
+export function renderBills(state, filter = 'all') {
+  const groups = {
+    all: state.bills,
+    unpaid: state.bills.filter((b) => !b.paid),
+    paid: state.bills.filter((b) => b.paid),
+    overdue: state.bills.filter((b) => billUrgency(b, DEMO_DAY) === 'Overdue'),
+  };
+  const summary = [
+    { key: 'paid', label: 'Paid' }, { key: 'unpaid', label: 'Unpaid' }, { key: 'overdue', label: 'Overdue' },
+  ].map((group) => '<div class="bill-summary-item' + (group.key === 'overdue' ? ' overdue' : '') + '"><span>' + group.label + '</span><strong>' +
+    money(groups[group.key].reduce((sum, b) => sum + Number(b.amount), 0)) + '</strong><span>' + groups[group.key].length +
+    (groups[group.key].length === 1 ? ' bill' : ' bills') + '</span></div>').join('');
+  const chips = [['all', 'All'], ['unpaid', 'Unpaid'], ['paid', 'Paid'], ['overdue', 'Overdue']]
+    .map(([key, label]) => '<button type="button" class="btn small filter-chip' + (filter === key ? ' active' : '') + '" data-action="filter-bills" data-filter="' + key + '" aria-pressed="' + (filter === key) + '">' + label + ' <span>' + groups[key].length + '</span></button>').join('');
+  const sorted = [...(groups[filter] || groups.all)].sort((a, b) => a.dueDay - b.dueDay);
   const rows = sorted
-    .map((b) => '<li class="bill-row big"><span><b>' + escapeHtml(b.name) + '</b><span class="tx-meta">due ' + b.dueDay + ' Nov · ' + (b.paid ? 'paid' : 'unpaid') + '</span></span>' +
+    .map((b) => '<li class="bill-row big' + (billUrgency(b, DEMO_DAY) === 'Overdue' ? ' is-overdue' : '') + '" data-bill="' + escapeHtml(b.id) + '"><span><b>' + escapeHtml(b.name) + '</b><span class="tx-meta">' + billDueLabel(b) + ' · ' + (b.paid ? 'paid' : 'unpaid') + '</span>' + billBadge(b) + '</span>' +
       '<span class="bill-actions"><span class="amount ' + (b.paid ? 'income' : 'expense') + '">' + money(b.amount) + '</span>' +
       '<button class="btn small" data-action="toggle-bill" data-id="' + b.id + '">' + (b.paid ? 'Mark unpaid' : 'Mark paid') + '</button></span></li>')
-    .join('');
-  const unpaid = unpaidBillsTotal(state);
+    .join('') || '<li class="empty-note">No ' + (filter === 'all' ? '' : filter + ' ') + 'bills to show.</li>';
 
   return (
-    '<h1>Bills</h1><p class="page-intro">The month’s recurring bills, in due-date order. ' + unpaidBills(state).length + ' still unpaid, ' + money(unpaid) + ' left to pay.</p>' +
-    '<section class="card"><ul class="bill-list">' + rows + '</ul></section>' +
+    '<h1>Bills</h1><p class="page-intro">The month’s recurring bills, in due-date order. As of ' + DEMO_DAY + ' Nov 2026: ' + groups.unpaid.length + ' still unpaid, ' + money(unpaidBillsTotal(state)) + ' left to pay. Overdue is included in unpaid.</p>' +
+    '<section class="bill-summary" aria-label="Bill totals">' + summary + '</section>' +
+    '<section class="card"><div class="bill-filters" role="group" aria-label="Filter bills">' + chips + '</div><ul class="bill-list">' + rows + '</ul></section>' +
     '<section class="card"><h2>Add a bill</h2>' +
     '<form id="add-bill-form" class="form-grid">' +
     '<label>Bill name<input type="text" name="name" placeholder="e.g. Gym membership" required maxlength="60"></label>' +
@@ -293,6 +341,15 @@ export function renderReports(state) {
     .map((c) => '<option value="' + c.id + '"' + (c.id === 'dining' ? ' selected' : '') + '>' + escapeHtml(c.label) + ' — ' + money(byCat[c.id]) + '</option>')
     .join('');
 
+  const people = personSplit(state).map((p) => '<tr><th scope="row">' + escapeHtml(p.person) + '</th><td class="num">' + money(p.income) + '</td><td class="num">' + money(p.spent) + '</td><td class="num">' + p.count + '</td><td class="num">' + p.share.toFixed(1) + '%</td></tr>').join('');
+  const weeks = weeklySpend(state).map((w) => '<li class="week-row' + (w.biggest ? ' biggest' : '') + '"><div><span>' + w.label + (w.biggest ? ' <b class="week-tag">Biggest week</b>' : '') + '</span><span>' + money(w.spent) + ' <span class="muted">· ' + w.share.toFixed(1) + '%</span></span></div>' + progressBar(w.share, false) + '</li>').join('');
+  const unusual = unusualSpend(state);
+  const unusualRows = unusual.categories.map((r) => '<tr' + (r.flagged ? ' class="unusual-flag"' : '') + '><th scope="row">' + escapeHtml(r.category.label) + '</th>' +
+    '<td>' + (r.transaction ? escapeHtml(r.transaction.note) + '<span class="tx-meta">' + prettyDate(r.transaction.date) + '</span>' : 'No spending') + '</td>' +
+    '<td class="num">' + money(r.transaction ? r.transaction.amount : 0) + '</td><td class="num">' + money(r.total) + '</td><td class="num">' + r.share.toFixed(1) + '%</td>' +
+    '<td>' + (r.flagged ? '<span class="spend-flag">Flagged</span>' : '—') + '</td></tr>').join('');
+  const largest = unusual.largest.map((t) => '<li><span><b>' + escapeHtml(t.note) + '</b><span class="tx-meta">' + prettyDate(t.date) + ' · ' + escapeHtml(categoryLabel(state, t.category)) + '</span></span><strong class="amount expense">' + money(t.amount) + '</strong></li>').join('') || '<li class="empty-note">No purchases yet.</li>';
+
   return (
     '<h1>Reports</h1><p class="page-intro">Twelve months at a glance, and where November’s money actually went.</p>' +
     '<section class="card"><h2>Income vs spent — last twelve months</h2>' +
@@ -300,8 +357,8 @@ export function renderReports(state) {
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p></section>' +
     '<section class="card"><h2>The 50/30/20 check</h2>' +
     '<p class="muted">The classic rule: half of after-tax income for needs, 30% for wants, 20% saved. Here is how November actually split.</p>' +
-    '<table class="report-table"><thead><tr><th></th><th class="num">Rule</th><th class="num">Actual</th><th class="num">Share</th></tr></thead><tbody>' + planRows + '</tbody></table>' +
-    '<p>' + planVerdict + '</p></section>' +
+    '<div class="table-scroll"><table class="report-table"><thead><tr><th></th><th class="num">Rule</th><th class="num">Actual</th><th class="num">Share</th></tr></thead><tbody>' + planRows + '</tbody></table></div>' +
+    '<p>' + planVerdict + '</p><p class="muted source-note">Rule from Elizabeth Warren &amp; Amelia Warren Tyagi, All Your Worth (2005).</p></section>' +
     '<section class="card"><h2>What if I spend less?</h2>' +
     '<p class="muted">Pick a category and a monthly cut. The figures update as you type — nothing is saved, it is just a plan.</p>' +
     '<form class="whatif-form" onsubmit="return false">' +
@@ -313,9 +370,17 @@ export function renderReports(state) {
     '<div class="stat"><span>Savings rate</span><strong id="whatif-rate">' + whatIfDefault.newRate + '%</strong><span>of income kept</span></div>' +
     '<div class="stat"><span>Worth over a year</span><strong id="whatif-year">' + money(whatIfDefault.yearly) + '</strong><span>saved in 12 months</span></div>' +
     '</div></section>' +
+    '<section class="card"><h2>Who spent what</h2>' +
+    '<p class="muted">Assigned to the first name in each note (Ana, Ben, Milo or Biscuit), case-insensitive; no name means Shared household. Counts include income.</p>' +
+    '<div class="table-scroll"><table class="report-table person-table"><thead><tr><th scope="col">Person</th><th class="num" scope="col">Income</th><th class="num" scope="col">Spent</th><th class="num" scope="col">Transactions</th><th class="num" scope="col">Spending share</th></tr></thead><tbody>' + people + '</tbody>' +
+    '<tfoot><tr><th scope="row">Total</th><td class="num">' + money(totals.income) + '</td><td class="num">' + money(totals.spent) + '</td><td class="num">' + state.transactions.length + '</td><td class="num">' + (totals.spent > 0 ? '100%' : '0%') + '</td></tr></tfoot></table></div></section>' +
+    '<section class="card"><h2>November week by week</h2><p class="muted">Expense totals and share of November spending.</p><ul class="week-list">' + weeks + '</ul></section>' +
+    '<section class="card"><h2>Unusual spending</h2><p class="muted">Each category’s largest purchase. Flagged when one transaction is at least 40% of the category total and at least $50.</p>' +
+    '<div class="table-scroll"><table class="report-table unusual-table"><thead><tr><th scope="col">Category</th><th scope="col">Largest transaction</th><th class="num" scope="col">Amount</th><th class="num" scope="col">Category total</th><th class="num" scope="col">Share</th><th scope="col">Flag</th></tr></thead><tbody>' + unusualRows + '</tbody></table></div>' +
+    '<h3 class="purchases-title">Three largest purchases</h3><ol class="largest-purchases">' + largest + '</ol></section>' +
     '<section class="card"><h2>Spending by category — November</h2>' +
-    '<table class="report-table"><thead><tr><th>Category</th><th class="num">Spent</th><th class="num">Budget</th><th class="num">Share</th></tr></thead><tbody>' + rows + '</tbody>' +
-    '<tfoot><tr><td>Total</td><td class="num">' + money(totals.spent) + '</td><td class="num">' + money(totalBudget(state)) + '</td><td class="num">100%</td></tr></tfoot></table></section>' +
+    '<div class="table-scroll"><table class="report-table"><thead><tr><th>Category</th><th class="num">Spent</th><th class="num">Budget</th><th class="num">Share</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td>Total</td><td class="num">' + money(totals.spent) + '</td><td class="num">' + money(totalBudget(state)) + '</td><td class="num">100%</td></tr></tfoot></table></div></section>' +
     '<section class="card"><h2>What this means</h2><ul class="insights">' + insights + '</ul></section>'
   );
 }

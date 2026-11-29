@@ -2,12 +2,14 @@
 // hash route, draw its charts, and make every control do what it says.
 
 import { loadState, saveState, resetState, round2, newId, todayISO, spentByCategory, money } from './store.js';
-import { whatIf } from './plan.js';
+import { whatIf, payoffPlan } from './plan.js';
 import { drawDonut, drawBars } from './charts.js';
-import { renderDashboard, renderTransactions, renderBudgets, renderGoals, renderBills, renderReports, renderSettings } from './views.js';
+import { renderDashboard, renderTransactions, renderBudgets, renderGoals, renderBills, renderReports, renderSettings, planMonthLabel } from './views.js';
 
 let state = loadState();
 let txFilter = { category: 'all', query: '' };
+let billFilter = 'all';
+let plannerMonthly = '500';
 
 const app = document.getElementById('app');
 
@@ -23,8 +25,8 @@ function render() {
   });
   if (page === 'transactions') app.innerHTML = renderTransactions(state, txFilter);
   else if (page === 'budgets') app.innerHTML = renderBudgets(state);
-  else if (page === 'goals') app.innerHTML = renderGoals(state);
-  else if (page === 'bills') app.innerHTML = renderBills(state);
+  else if (page === 'goals') app.innerHTML = renderGoals(state, plannerMonthly);
+  else if (page === 'bills') app.innerHTML = renderBills(state, billFilter);
   else if (page === 'reports') app.innerHTML = renderReports(state);
   else if (page === 'settings') app.innerHTML = renderSettings(state);
   else app.innerHTML = renderDashboard(state);
@@ -64,6 +66,11 @@ app.addEventListener('click', (event) => {
   if (!btn) return;
   const action = btn.dataset.action;
 
+  if (action === 'filter-bills') {
+    billFilter = btn.dataset.filter;
+    render();
+  }
+
   if (action === 'delete-tx') {
     const t = state.transactions.find((x) => x.id === btn.dataset.id);
     state.transactions = state.transactions.filter((x) => x.id !== btn.dataset.id);
@@ -97,6 +104,8 @@ app.addEventListener('click', (event) => {
     if (window.confirm('Reset everything to the original November demo data?')) {
       state = resetState();
       txFilter = { category: 'all', query: '' };
+      billFilter = 'all';
+      plannerMonthly = '500';
       rerender();
       flash('Demo data restored.');
     }
@@ -154,6 +163,7 @@ app.addEventListener('submit', (event) => {
       name: v.name || 'New goal',
       saved: Math.max(0, round2(v.saved)),
       target,
+      targetDate: v.targetDate || '',
       note: v.note || '',
     });
     rerender();
@@ -178,6 +188,19 @@ app.addEventListener('submit', (event) => {
 
 // ---- delegated filter inputs ----
 app.addEventListener('input', (event) => {
+  if (event.target.id === 'planner-monthly') {
+    plannerMonthly = event.target.value;
+    for (const p of payoffPlan(state, plannerMonthly)) {
+      const row = document.querySelector('[data-payoff-goal="' + CSS.escape(p.goal.id) + '"]');
+      if (!row) continue;
+      row.querySelector('[data-payoff-months]').textContent = p.monthsToFinish === null
+        ? '—' : p.monthsToFinish.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      row.querySelector('[data-payoff-finish]').textContent = planMonthLabel(p.finishDate);
+    }
+    document.getElementById('planner-warning').textContent = Number(plannerMonthly) > 0
+      ? '' : 'Enter a monthly amount above $0 to see finish dates.';
+    return;
+  }
   // What-if calculator: update the three result figures as the user types,
   // without re-rendering the page (so the input keeps focus).
   if (event.target.id === 'whatif-category' || event.target.id === 'whatif-cut') {
@@ -225,6 +248,15 @@ app.addEventListener('input', (event) => {
 });
 
 app.addEventListener('change', (event) => {
+  if (event.target.matches('[data-goal-date]')) {
+    const goal = state.goals.find((g) => g.id === event.target.dataset.goalDate);
+    if (goal && event.target.validity.valid) {
+      goal.targetDate = event.target.value;
+      rerender();
+      flash(goal.name + ' target date saved.');
+    }
+    return;
+  }
   if (event.target.id === 'filter-category') {
     txFilter.category = event.target.value;
     render();

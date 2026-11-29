@@ -5,6 +5,24 @@ import { SEED } from './data.js';
 
 export const STORAGE_KEY = 'hearth-budget-v1';
 
+const SEED_GOAL_DATES = new Map(SEED.goals.map((goal) => [goal.id, goal.targetDate]));
+
+function needsGoalDate(goal) {
+  return goal && typeof goal === 'object' && SEED_GOAL_DATES.has(goal.id) &&
+    !Object.prototype.hasOwnProperty.call(goal, 'targetDate');
+}
+
+// Upgrade v2 goals in place and return the same state. A date property that
+// exists (including an explicit blank or null) always belongs to the user.
+export function normalizeState(state) {
+  if (state && Array.isArray(state.goals)) {
+    for (const goal of state.goals) {
+      if (needsGoalDate(goal)) goal.targetDate = SEED_GOAL_DATES.get(goal.id);
+    }
+  }
+  return state;
+}
+
 function deepCopy(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -16,6 +34,16 @@ export function loadState() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.transactions) && Array.isArray(parsed.categories)) {
+        const migrated = Array.isArray(parsed.goals) && parsed.goals.some(needsGoalDate);
+        normalizeState(parsed);
+        if (migrated) {
+          try {
+            saveState(parsed);
+          } catch (err) {
+            // Keep the household's data even when storage cannot persist the upgrade.
+            console.warn('Hearth: could not save demo goal dates.', err);
+          }
+        }
         return parsed;
       }
     }
@@ -28,7 +56,7 @@ export function loadState() {
 }
 
 export function saveState(state) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeState(state)));
 }
 
 export function resetState() {

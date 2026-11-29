@@ -89,11 +89,12 @@ export const SEED = {
     { id: 'b11', name: 'Car insurance', amount: 92.0, dueDay: 28, paid: false },
   ],
 
+  // Demo plan target dates, measured from November 28, 2026.
   goals: [
-    { id: 'g01', name: 'Emergency fund', saved: 3200, target: 6000, note: 'Three months of essentials, kept in a separate account.' },
-    { id: 'g02', name: 'Family holiday — Japan', saved: 1450, target: 3000, note: 'Spring trip: flights, rail passes and a week in Kyoto.' },
-    { id: 'g03', name: 'New car fund', saved: 5200, target: 12000, note: 'Replace the 2014 hatchback before next winter.' },
-    { id: 'g04', name: "Milo's education", saved: 800, target: 2500, note: 'Piano, books and the summer coding camp.' },
+    { id: 'g01', name: 'Emergency fund', saved: 3200, target: 6000, targetDate: '2027-03-31', note: 'Three months of essentials, kept in a separate account.' },
+    { id: 'g02', name: 'Family holiday — Japan', saved: 1450, target: 3000, targetDate: '2027-04-30', note: 'Spring trip: flights, rail passes and a week in Kyoto.' },
+    { id: 'g03', name: 'New car fund', saved: 5200, target: 12000, targetDate: '2028-06-30', note: 'Replace the 2014 hatchback before next winter.' },
+    { id: 'g04', name: "Milo's education", saved: 800, target: 2500, targetDate: '2027-08-31', note: 'Piano, books and the summer coding camp.' },
   ],
 
   // Twelve-month history. November matches the transactions above exactly:
