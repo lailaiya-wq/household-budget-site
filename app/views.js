@@ -1,7 +1,6 @@
 // Hearth page markup.
 
-import { money, prettyDate, round2, monthTotals, monthHistory, spentByCategory, totalBudget, unpaidBills, unpaidBillsTotal, escapeHtml } from './store.js';
-import { plan503020, whatIf, lightestMonths } from './plan.js';
+import { money, prettyDate, round2, monthTotals, monthHistory, spentByCategory, totalBudget, unpaidBills, unpaidBillsTotal, escapeHtml, plan503020, whatIf, lightestMonths } from './store.js';
 
 const DEMO_DAY = 28; // demo month is "on" 28 November 2026
 export const TOUR_KEY = 'hearth-tour-dismissed';
@@ -50,7 +49,7 @@ export function renderDashboard(state) {
   const lightest = lightestMonths(monthHistory(state));
   const lightestLine = lightest[0].month === 'Nov 2026'
     ? 'November is the lightest spending month of the last twelve — ' + money(lightest[1].spent - totals.spent) + ' less than ' + lightest[1].month.replace(' 2026', '') + '.'
-    : lightest[0].month.replace(' 2026', '') + ' was the lightest month of the last twelve at ' + money(lightest[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - lightest[0].spent) + ' above it.';
+    : lightest[0].month.replace(' 2026', '') + ' was the lightest of the last twelve at ' + money(lightest[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - lightest[0].spent) + ' above it.';
 
   const slices = state.categories
     .map((c) => ({ label: c.label, value: byCat[c.id], color: c.color }))
@@ -129,7 +128,7 @@ export function renderDashboard(state) {
     '<section class="grid-2 dashboard-charts">' +
     '<div class="card"><h2>Where the money went</h2><canvas id="donut" class="chart" aria-label="Donut chart of spending by category"></canvas>' +
     '<ul class="legend">' + legend + '</ul></div>' +
-    '<div class="card"><h2>Twelve months: income vs spent</h2><canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last twelve months"></canvas>' +
+    '<div class="card"><h2>Twelve months: income vs spent</h2><canvas id="bars" class="chart" aria-label="Income vs spent, last twelve months"></canvas>' +
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p>' +
     '<p class="muted">' + lightestLine + '</p></div>' +
     '</section>' +
@@ -208,7 +207,7 @@ export function renderBudgets(state) {
     .join('');
 
   return (
-    '<h1>Budgets</h1><p class="page-intro">A plan for every category. November’s total plan is ' + money(total) + ' against ' + money(spentTotal) + ' spent so far — change any budget and the dashboard updates with it.</p>' +
+    '<h1>Budgets</h1><p class="page-intro">November’s category plan: ' + money(total) + ' budgeted, ' + money(spentTotal) + ' spent. Edit any budget to update the dashboard.</p>' +
     '<section class="budget-grid">' + cards + '</section>'
   );
 }
@@ -276,16 +275,16 @@ export function renderReports(state) {
   const savingsRate = totals.income > 0 ? Math.round((totals.saved / totals.income) * 100) : 0;
   const lightestLine = light[0].month === 'Nov 2026'
     ? '<b>November</b> is the lightest month of the last twelve at ' + money(light[0].spent) + ' spent — ' + money(light[1].spent - light[0].spent) + ' less than ' + light[1].month + '.'
-    : '<b>' + light[0].month + '</b> was the lightest month of the last twelve at ' + money(light[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - light[0].spent) + ' above it.';
+    : '<b>' + light[0].month + '</b> was the lightest of the last twelve at ' + money(light[0].spent) + ' spent. November’s ' + money(totals.spent) + ' is ' + money(totals.spent - light[0].spent) + ' above it.';
 
   const insights = [
     totals.spent > 0 && top ? '<b>' + escapeHtml(top.label) + '</b> is the biggest spend at ' + money(byCat[top.id]) + ' — ' + Math.round((byCat[top.id] / totals.spent) * 100) + '% of everything spent.' : 'No spending recorded yet. <a href="#/transactions/add-transaction">Add your first expense →</a>',
     over.length
-      ? '<b>' + over.map((c) => escapeHtml(c.label)).join(', ') + '</b> went over budget. Together they are ' + money(over.reduce((a, c) => a + byCat[c.id] - c.budget, 0)) + ' over plan.'
-      : 'No category went over budget this month.',
-    'You kept <b>' + savingsRate + '%</b> of November’s income — ' + money(totals.saved) + ' saved. The 50/30/20 check above shows how that splits.',
+      ? '<b>' + over.map((c) => escapeHtml(c.label)).join(', ') + '</b> exceeded their budgets by ' + money(over.reduce((a, c) => a + byCat[c.id] - c.budget, 0)) + ' in total.'
+      : 'Every category stayed within budget.',
+    'You kept <b>' + savingsRate + '%</b> of November’s income — ' + money(totals.saved) + ' saved; see the 50/30/20 split above.',
     lightestLine,
-    'Groceries run about ' + money(byCat.groceries / 4) + ' a week. A single weekly shop instead of top-ups usually trims 5–10% off the food bill.',
+    'Groceries average ' + money(byCat.groceries / 4) + ' a week. One weekly shop instead of top-ups usually trims 5–10% off food bills.',
   ].map((s) => '<li>' + s + '</li>').join('');
 
   const plan = plan503020(state);
@@ -295,8 +294,8 @@ export function renderReports(state) {
     { label: 'Saved', rule: 20, amount: plan.saved, pct: plan.savedPct, note: 'Income minus spending' },
   ].map((r) => '<tr><td><b>' + r.label + '</b><br><span class="muted">' + r.note + '</span></td><td class="num">' + r.rule + '%</td><td class="num">' + money(r.amount) + '</td><td class="num">' + r.pct + '%</td></tr>').join('');
   const planVerdict = (plan.needsPct <= 50 && plan.wantsPct <= 30 && plan.savedPct >= 20)
-    ? 'This household already beats the rule: needs take ' + plan.needsPct + '% of income against the rule’s 50%, wants ' + plan.wantsPct + '% against 30%, and ' + plan.savedPct + '% is saved against the rule’s 20%.'
-    : 'Against the rule, needs should take about 50% of income, wants about 30%, and savings about 20%. Your split this month is ' + plan.needsPct + '% / ' + plan.wantsPct + '% / ' + plan.savedPct + '%.';
+    ? 'This household beats the rule: needs ' + plan.needsPct + '% of income vs 50%, wants ' + plan.wantsPct + '% vs 30%, saved ' + plan.savedPct + '% vs 20%.'
+    : 'The rule is 50% needs, 30% wants, 20% saved. Your income split: ' + plan.needsPct + '% / ' + plan.wantsPct + '% / ' + plan.savedPct + '%.';
 
   const defaultCategory = state.categories.find((c) => c.id === 'dining')?.id || state.categories[0]?.id || '';
   const whatIfDefault = whatIf(state, defaultCategory, 100);
@@ -306,9 +305,9 @@ export function renderReports(state) {
     .join('');
 
   return (
-    '<h1>Reports</h1><p class="page-intro">Twelve months at a glance, and where November’s money actually went.</p>' +
+    '<h1>Reports</h1><p class="page-intro">Twelve months of history and November’s spending breakdown.</p>' +
     '<section class="card"><h2>Income vs spent — last twelve months</h2>' +
-    '<canvas id="bars" class="chart" aria-label="Bar chart of income and spending for the last twelve months"></canvas>' +
+    '<canvas id="bars" class="chart" aria-label="Income vs spent, last twelve months"></canvas>' +
     '<p class="chart-key"><span class="key-dot" style="background:#2e5d43"></span> Income <span class="key-dot" style="background:#c96f3f"></span> Spent</p></section>' +
     '<section class="card" id="plan-check"><h2>The 50/30/20 check</h2>' +
     '<p class="muted">The classic rule: half of after-tax income for needs, 30% for wants, 20% saved. Here is how November actually split.</p>' +
@@ -337,7 +336,7 @@ export function renderSettings(state) {
     .map((m) => '<li><b>' + escapeHtml(m.name) + '</b> — ' + escapeHtml(m.role) + '</li>')
     .join('');
   return (
-    '<h1>Settings</h1><p class="page-intro">Your household, your data. Everything lives in this browser’s local storage — nothing is sent anywhere, and the site works with no network at all.</p>' +
+    '<h1>Settings</h1><p class="page-intro">Your household data stays in this browser’s local storage. Nothing is sent anywhere; Hearth works offline.</p>' +
     '<section class="card"><h2>Household</h2>' +
     '<p><b>' + escapeHtml(state.household.name) + '</b> · tracking ' + escapeHtml(state.household.month) + '</p>' +
     '<ul class="member-list">' + members + '</ul></section>' +
@@ -349,6 +348,6 @@ export function renderSettings(state) {
     '<p class="muted" id="settings-note">Export keeps a backup you can import on another device. Reset restores the original November demo month.</p></section>' +
     '<p><a href="#/dashboard/overview" data-action="show-tour">Show tour →</a> <span class="muted">Reopen the four-step start here guide.</span></p>' +
     '<section class="card"><h2>About Hearth</h2>' +
-    '<p>Hearth is a small, offline household budget book: plan the month, write down what you spend, watch the bills, and save toward something. It was built as an original entry for the make.fun household budget bounty — no accounts, no tracking, no network requests.</p></section>'
+    '<p>Hearth is an offline household budget book: plan the month, track spending and bills, save toward goals. No accounts, tracking or network requests.</p></section>'
   );
 }

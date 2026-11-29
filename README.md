@@ -36,6 +36,14 @@ npx --yes serve app
 
 Desktop and phone layouts both work; the site makes zero network requests.
 
+## v3c "Speed" (branch v3c-speed, not submitted)
+
+Same site and tools as v2, tuned for first-load size and cover legibility:
+
+- First load: 6 files, 16,008 bytes gzip-9 (v2: 9 files, 18,938 by the same measure; v1: 16,067) — data.js encodes transactions/bills/goals/history/categories as short arrays decoded once at load; plan.js merged into store.js and charts.js into main.js; favicon inlined as a data URI; dead code removed (moneyShort, categoryById, unused CSS vars/selectors); copy trimmed without cutting content or figures.
+- Cover: tighter hero/stat/card spacing, donut 210px, bars 190px — hero + stats + donut + full 12-row legend still fit one 1280×1000 frame; the 12-month bars now carry rotated spent-value labels inside the terracotta bars ($4.3k … $3.8k, skipped on narrow screens where bars are too thin).
+- Verified: shared harness 19/19 smoke checks incl. what-if planner, zero page/console errors; kit check 4 passed / 1 failed (transcripts_present, expected — bundled by parent) / 15 skipped.
+
 ## Hand in
 
 ```sh
