@@ -1,18 +1,10 @@
 // Hearth — planning math: the 50/30/20 check and the what-if calculator.
-// One job: turn the month's real figures into answers a household can act on.
-// The 50/30/20 rule splits after-tax income into needs (50%), wants (30%)
-// and savings (20%). The grouping below is the standard one for a household:
-// a roof, food, getting around, light and water, and health are needs;
-// eating out, fun, shopping, subscriptions, learning, grooming and the cat
-// are wants. Nothing here is a guess: every dollar comes from the state.
 
 import { monthTotals, spentByCategory, round2 } from './store.js';
 
 export const NEEDS = ['housing', 'groceries', 'transport', 'utilities', 'health'];
 export const WANTS = ['dining', 'entertainment', 'shopping', 'subscriptions', 'education', 'personal', 'pets'];
 
-// Actual needs / wants / saved for the month, each as dollars and as a
-// share of income, against the rule's 50 / 30 / 20.
 export function plan503020(state) {
   const totals = monthTotals(state);
   const byCat = spentByCategory(state);
@@ -29,10 +21,6 @@ export function plan503020(state) {
   };
 }
 
-// What one monthly cut would do. cut is dollars a month off one category.
-// Returns the new projected spend and savings rate for the month, and what
-// the cut is worth over a year. A cut larger than the category's spend is
-// capped at the category's spend: you cannot cut more than you spend.
 export function whatIf(state, categoryId, cut) {
   const totals = monthTotals(state);
   const byCat = spentByCategory(state);
@@ -44,8 +32,6 @@ export function whatIf(state, categoryId, cut) {
   return { realCut, newSpent, newSaved, newRate, yearly: round2(realCut * 12) };
 }
 
-// The lightest months of the history, cheapest first. Used for the
-// "lightest month" line on the dashboard and in reports.
 export function lightestMonths(history) {
   return [...history].sort((a, b) => a.spent - b.spent);
 }

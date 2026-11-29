@@ -1,106 +1,114 @@
-// Hearth — hand-rolled canvas charts, no library.
-// One job: draw the spending donut and the twelve-month bars, with a text
-// fallback drawn on the canvas whenever there is nothing to show.
+// Hearth canvas charts.
+import { money } from './store.js';
 
-function setupCanvas(canvas, heightCss) {
+function positive(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+function setupCanvas(canvas, height) {
   const dpr = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth || canvas.parentElement.clientWidth || 300;
-  const height = heightCss;
+  canvas.style.width = '100%';
+  canvas.style.height = height + 'px';
+  const width = Math.max(1, canvas.clientWidth || canvas.parentElement?.clientWidth || 300);
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
-  canvas.style.width = width + 'px';
-  canvas.style.height = height + 'px';
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, width, height };
 }
 
-function drawFallback(canvas, message) {
-  const { ctx, width, height } = setupCanvas(canvas, 180);
+function drawFallback(canvas, lines) {
+  const { ctx, width, height } = setupCanvas(canvas, 200);
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = '#6b6257';
-  ctx.font = '15px system-ui, sans-serif';
+  ctx.font = '13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(message, width / 2, height / 2);
+  lines.forEach((line, i) => ctx.fillText(line, width / 2, height / 2 + (i - (lines.length - 1) / 2) * 22));
 }
 
-// Donut of spending by category. slices: [{label, value, color}].
-// The centre total is the sum of the slices — it always equals total spent.
-export function drawDonut(canvas, slices) {
-  const total = slices.reduce((a, s) => a + (Number(s.value) || 0), 0);
-  if (!slices.length || total <= 0) {
-    drawFallback(canvas, 'No spending yet — add a transaction to see the donut.');
-    return;
-  }
-  const { ctx, width, height } = setupCanvas(canvas, 230);
+export function drawDonut(canvas, slices = []) {
+  const total = slices.reduce((sum, slice) => sum + positive(slice.value), 0);
+  const { ctx, width, height } = setupCanvas(canvas, 192);
   ctx.clearRect(0, 0, width, height);
   const cx = width / 2;
   const cy = height / 2;
-  const outer = Math.min(width, height) / 2 - 14;
-  const inner = outer * 0.62;
+  const outer = Math.max(0, Math.min(width, height) / 2 - 6);
+  const inner = outer * 0.72;
   let angle = -Math.PI / 2;
-  for (const s of slices) {
-    const sweep = (Number(s.value) / total) * Math.PI * 2;
-    if (sweep <= 0) continue;
+  for (const slice of slices) {
+    const sweep = total ? positive(slice.value) / total * Math.PI * 2 : 0;
+    if (!sweep) continue;
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, outer, angle, angle + sweep);
-    ctx.closePath();
-    ctx.fillStyle = s.color;
-    ctx.fill();
+    ctx.arc(cx, cy, (outer + inner) / 2, angle, angle + sweep);
+    ctx.lineWidth = outer - inner;
+    ctx.strokeStyle = slice.color;
+    ctx.stroke();
     angle += sweep;
   }
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.beginPath();
-  ctx.arc(cx, cy, inner, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalCompositeOperation = 'source-over';
+  const label = money(total);
   ctx.fillStyle = '#2e2a24';
   ctx.font = '700 22px Georgia, serif';
+  const size = Math.max(13, Math.min(22, Math.floor(22 * (inner * 2 - 12) / ctx.measureText(label).width)));
+  ctx.font = `700 ${size}px Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('$' + total.toLocaleString('en-US', { maximumFractionDigits: 0 }), cx, cy - 10);
+  ctx.fillText(label, cx, cy - 10);
   ctx.fillStyle = '#6b6257';
   ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('spent in November', cx, cy + 14);
+  ctx.fillText('spent this month', cx, cy + 14);
+  if (!total) ctx.fillText('Add your first expense.', cx, cy + 42);
 }
 
-// Grouped bars: income (green) vs spent (terracotta) per month.
-// months: [{month, income, spent}]
-export function drawBars(canvas, months) {
-  if (!months.length) {
-    drawFallback(canvas, 'No history yet.');
+export function drawBars(canvas, months = []) {
+  const values = months.map((month) => [positive(month.income), positive(month.spent)]);
+  const max = Math.max(0, ...values.flat());
+  if (!max) {
+    drawFallback(canvas, [months.length ? 'No income or spending yet.' : 'No history yet.', 'Your monthly totals appear here.']);
     return;
   }
-  const { ctx, width, height } = setupCanvas(canvas, 210);
+  const { ctx, width, height } = setupCanvas(canvas, 168);
   ctx.clearRect(0, 0, width, height);
-  const padL = 8;
-  const padR = 8;
-  const padT = 14;
-  const padB = 26;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
-  const max = Math.max(...months.map((m) => Math.max(m.income, m.spent)), 1);
+  ctx.font = '13px system-ui, sans-serif';
+  const unit = 10 ** Math.floor(Math.log10(max));
+  const top = Math.ceil(max / unit * 5) / 5 * unit;
+  const ticks = [0, top / 2, top];
+  const tickLabels = ticks.map(money);
+  const padL = Math.ceil(Math.max(...tickLabels.map((text) => ctx.measureText(text).width))) + 8;
+  const padR = 5;
+  const padT = 10;
+  const plotW = Math.max(0, width - padL - padR);
   const slot = plotW / months.length;
-  const barW = Math.min(22, (slot - 14) / 2);
-  ctx.font = '11px system-ui, sans-serif';
+  const labels = months.map((month) => String(month.month).replace(/ \d{4}$/, '').slice(0, 3));
+  const stagger = slot < Math.max(...labels.map((text) => ctx.measureText(text).width)) + 4;
+  const plotH = height - padT - (stagger ? 46 : 28);
+  const baseline = padT + plotH;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ticks.forEach((tick, i) => {
+    const y = baseline - tick / top * plotH;
+    ctx.fillStyle = '#6b6257';
+    ctx.fillText(tickLabels[i], padL - 7, y);
+    ctx.strokeStyle = i ? '#e5ddcf' : '#d8cfbe';
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(width - padR, y);
+    ctx.stroke();
+  });
+  const barW = Math.min(18, slot * 0.34);
+  const gap = Math.min(3, slot * 0.1);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  months.forEach((m, i) => {
-    const x0 = padL + i * slot + slot / 2;
-    const incomeH = (m.income / max) * plotH;
-    const spentH = (m.spent / max) * plotH;
+  values.forEach(([income, spent], i) => {
+    const x = padL + (i + 0.5) * slot;
+    const incomeH = income / top * plotH;
+    const spentH = spent / top * plotH;
     ctx.fillStyle = '#2e5d43';
-    ctx.fillRect(x0 - barW - 2, padT + plotH - incomeH, barW, incomeH);
+    ctx.fillRect(x - barW - gap / 2, baseline - incomeH, barW, incomeH);
     ctx.fillStyle = '#c96f3f';
-    ctx.fillRect(x0 + 2, padT + plotH - spentH, barW, spentH);
+    ctx.fillRect(x + gap / 2, baseline - spentH, barW, spentH);
     ctx.fillStyle = '#6b6257';
-    ctx.fillText(m.month.replace(/ \d{4}$/, ''), x0, padT + plotH + 8);
+    ctx.fillText(labels[i], x, baseline + 10 + (stagger ? i % 2 * 18 : 0));
   });
-  ctx.strokeStyle = '#d8cfbe';
-  ctx.beginPath();
-  ctx.moveTo(padL, padT + plotH);
-  ctx.lineTo(width - padR, padT + plotH);
-  ctx.stroke();
 }

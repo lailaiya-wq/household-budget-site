@@ -1,10 +1,9 @@
-// Hearth — router and event wiring. One job: show the right page for the
-// hash route, draw its charts, and make every control do what it says.
+// Hearth routes and controls.
 
-import { loadState, saveState, resetState, round2, newId, todayISO, spentByCategory, money } from './store.js';
+import { loadState, saveState, resetState, round2, newId, todayISO, monthHistory, spentByCategory, money } from './store.js';
 import { whatIf } from './plan.js';
 import { drawDonut, drawBars } from './charts.js';
-import { renderDashboard, renderTransactions, renderBudgets, renderGoals, renderBills, renderReports, renderSettings } from './views.js';
+import { TOUR_KEY, renderDashboard, renderTransactions, renderBudgets, renderGoals, renderBills, renderReports, renderSettings } from './views.js';
 
 let state = loadState();
 let txFilter = { category: 'all', query: '' };
@@ -19,8 +18,12 @@ function route() {
 function render() {
   const page = route();
   document.querySelectorAll('.nav-link').forEach((a) => {
-    a.classList.toggle('active', a.dataset.page === page);
+    const active = a.dataset.page === page;
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
+  app.dataset.page = page;
   if (page === 'transactions') app.innerHTML = renderTransactions(state, txFilter);
   else if (page === 'budgets') app.innerHTML = renderBudgets(state);
   else if (page === 'goals') app.innerHTML = renderGoals(state);
@@ -28,11 +31,16 @@ function render() {
   else if (page === 'reports') app.innerHTML = renderReports(state);
   else if (page === 'settings') app.innerHTML = renderSettings(state);
   else app.innerHTML = renderDashboard(state);
-  drawPageCharts(page);
-  window.scrollTo(0, 0);
+  drawPageCharts();
+  const target = document.getElementById(location.hash.split('/')[2]);
+  if (target) {
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView();
+  } else window.scrollTo(0, 0);
 }
 
-function drawPageCharts(page) {
+function drawPageCharts() {
   const donut = document.getElementById('donut');
   if (donut) {
     const byCat = spentByCategory(state);
@@ -43,7 +51,7 @@ function drawPageCharts(page) {
     drawDonut(donut, slices);
   }
   const bars = document.getElementById('bars');
-  if (bars) drawBars(bars, state.history);
+  if (bars) drawBars(bars, monthHistory(state));
 }
 
 function rerender() {
@@ -58,11 +66,21 @@ function formValues(form) {
   return out;
 }
 
-// ---- delegated clicks ----
 app.addEventListener('click', (event) => {
   const btn = event.target.closest('[data-action]');
   if (!btn) return;
   const action = btn.dataset.action;
+
+  if (action === 'dismiss-tour') {
+    localStorage.setItem(TOUR_KEY, '1');
+    btn.closest('.tour').remove();
+  }
+  if (action === 'show-tour') localStorage.removeItem(TOUR_KEY);
+  if (action === 'clear-filters') {
+    txFilter = { category: 'all', query: '' };
+    render();
+    document.getElementById('filter-query').focus();
+  }
 
   if (action === 'delete-tx') {
     const t = state.transactions.find((x) => x.id === btn.dataset.id);
@@ -103,7 +121,6 @@ app.addEventListener('click', (event) => {
   }
 });
 
-// ---- delegated form submits ----
 app.addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target;
@@ -112,6 +129,7 @@ app.addEventListener('submit', (event) => {
     const v = formValues(form);
     const amount = round2(v.amount);
     if (!amount || amount <= 0) return;
+    if (v.kind !== 'income' && !state.categories.some((c) => c.id === v.category)) return;
     state.transactions.push({
       id: newId('t'),
       date: v.date || todayISO(),
@@ -176,20 +194,19 @@ app.addEventListener('submit', (event) => {
   }
 });
 
-// ---- delegated filter inputs ----
+function updateWhatIf() {
+  const cat = document.getElementById('whatif-category');
+  const cut = document.getElementById('whatif-cut');
+  const r = whatIf(state, cat.value, parseFloat(cut.value));
+  document.getElementById('whatif-spend').textContent = money(r.newSpent);
+  document.getElementById('whatif-rate').textContent = r.newRate + '%';
+  document.getElementById('whatif-year').textContent = money(r.yearly);
+  document.getElementById('whatif-cap').textContent = 'Applied cut: ' + money(r.realCut) + '/month. Capped at this category’s spending.';
+}
+
 app.addEventListener('input', (event) => {
-  // What-if calculator: update the three result figures as the user types,
-  // without re-rendering the page (so the input keeps focus).
   if (event.target.id === 'whatif-category' || event.target.id === 'whatif-cut') {
-    const cat = document.getElementById('whatif-category');
-    const cut = document.getElementById('whatif-cut');
-    const r = whatIf(state, cat.value, parseFloat(cut.value));
-    const spend = document.getElementById('whatif-spend');
-    const rate = document.getElementById('whatif-rate');
-    const year = document.getElementById('whatif-year');
-    if (spend) spend.textContent = money(r.newSpent);
-    if (rate) rate.textContent = r.newRate + '%';
-    if (year) year.textContent = money(r.yearly);
+    updateWhatIf();
     return;
   }
   if (event.target.id === 'filter-query') {
@@ -225,23 +242,14 @@ app.addEventListener('input', (event) => {
 });
 
 app.addEventListener('change', (event) => {
+  if (event.target.name === 'kind') event.target.form.elements.category.disabled = event.target.value === 'income';
   if (event.target.id === 'filter-category') {
     txFilter.category = event.target.value;
     render();
   }
-  if (event.target.id === 'whatif-category') {
-    const cut = document.getElementById('whatif-cut');
-    const r = whatIf(state, event.target.value, parseFloat(cut.value));
-    const spend = document.getElementById('whatif-spend');
-    const rate = document.getElementById('whatif-rate');
-    const year = document.getElementById('whatif-year');
-    if (spend) spend.textContent = money(r.newSpent);
-    if (rate) rate.textContent = r.newRate + '%';
-    if (year) year.textContent = money(r.yearly);
-  }
+  if (event.target.id === 'whatif-category') updateWhatIf();
 });
 
-// ---- toast ----
 let toastTimer = null;
 function flash(message) {
   let toast = document.getElementById('toast');
@@ -258,4 +266,9 @@ function flash(message) {
 }
 
 window.addEventListener('hashchange', render);
+let resizeFrame;
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(drawPageCharts);
+});
 render();
